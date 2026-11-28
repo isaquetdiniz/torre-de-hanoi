@@ -17,12 +17,15 @@ O programa usa **syscalls do Linux x86-64** (`read`, `write`, `exit`). Ou seja, 
   (ele roda NASM em Linux 64 bits, então é compatível)
 
 Ele **não** roda direto no macOS (syscalls diferentes, e Mac M1+ é ARM), nem no Windows/TASM
-(a sintaxe e as chamadas do DOS são outras). No Mac, use Docker:
+(a sintaxe e as chamadas do DOS são outras). No Mac/Windows, use Docker:
 
 ```sh
-docker run --rm -it --platform linux/amd64 -v "$PWD":/src -w /src debian:stable-slim bash
-apt-get update && apt-get install -y nasm binutils gcc
+docker compose build                       # monta o asm e compila o C dentro de um Linux x86-64
+docker compose run --rm hanoi              # roda a versão Assembly
+docker compose run --rm hanoi ./hanoi_c    # roda a versão C
 ```
+
+Depois de editar o `.asm` ou o `.c`, rode `docker compose build` de novo.
 
 ## Como executar
 

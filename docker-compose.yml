@@ -1,0 +1,6 @@
+services:
+  hanoi:
+    build: .
+    platform: linux/amd64
+    stdin_open: true
+    tty: true

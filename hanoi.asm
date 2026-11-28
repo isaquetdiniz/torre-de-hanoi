@@ -2,7 +2,8 @@
 ; Torre de Hanoi - NASM x86-64 (Linux)
 ;
 ; Traducao do hanoi.c. Cada bloco traz um comentario "; C: ..." com a linha
-; equivalente em C.
+; equivalente em C. Como nao usamos a biblioteca do C, cada printf/fgets vira
+; uma syscall write/read feita diretamente.
 ;
 ; Le o numero de discos N (1 a 9) digitado pelo usuario e imprime todos os
 ; movimentos para levar os discos da Torre A para a Torre C, usando a Torre B
@@ -54,9 +55,9 @@ section .text
 ; -----------------------------------------------------------------------------
 ; _start: ponto de entrada do programa
 ; -----------------------------------------------------------------------------
-_start:                                     ; C: int main(void)
-.ler:                                       ; C: for (;;) {
-    ; C: write(1, prompt, sizeof(prompt) - 1);
+_start:                                     ; C: int main(void) {
+.ler:                                       ; C: while (1) {
+    ; C: printf("Digite o numero de discos (1-9): ");
     ; write(1, prompt, prompt_len) - pede o numero de discos
     mov     rax, 1
     mov     rdi, 1
@@ -64,7 +65,7 @@ _start:                                     ; C: int main(void)
     mov     rdx, prompt_len
     syscall
 
-    ; C: long lidos = read(0, entrada, sizeof(entrada));
+    ; C: fgets(entrada, sizeof(entrada), stdin)
     ; read(0, entrada, 16) - le a linha digitada; rax = bytes lidos
     mov     rax, 0
     mov     rdi, 0
@@ -72,11 +73,11 @@ _start:                                     ; C: int main(void)
     mov     rdx, 16
     syscall
 
-    cmp     rax, 1                          ; C: if (lidos < 1) _exit(0);
+    cmp     rax, 1                          ; C: if (fgets(...) == NULL) return 0;
     jl      .sair
 
-    ; C: c = entrada[0];
-    ;    if (c >= '1' && c <= '9' && (lidos == 1 || entrada[1] == '\n')) break;
+    ; C: if (entrada[0] >= '1' && entrada[0] <= '9' &&
+    ;        (entrada[1] == '\n' || entrada[1] == '\0')) break;
     ; valida: primeiro caractere deve ser '1'..'9'
     mov     bl, [entrada]
     cmp     bl, '1'
@@ -91,7 +92,7 @@ _start:                                     ; C: int main(void)
     je      .valido
 
 .invalido:
-    ; C: write(1, erro, sizeof(erro) - 1);  e volta ao inicio do for
+    ; C: printf("Entrada invalida! ...\n");  e volta ao inicio do while
     mov     rax, 1
     mov     rdi, 1
     mov     rsi, erro
@@ -100,7 +101,8 @@ _start:                                     ; C: int main(void)
     jmp     .ler
 
 .valido:
-    ; C: titulo[TITULO_NUM] = c;  write(1, titulo, ...);
+    ; C: printf("Algoritmo da Torre de Hanoi com %d discos\n", n);
+    ; (o %d e feito trocando o byte titulo_num pelo caractere digitado)
     mov     [titulo_num], bl
     mov     rax, 1
     mov     rdi, 1
@@ -108,7 +110,7 @@ _start:                                     ; C: int main(void)
     mov     rdx, titulo_len
     syscall
 
-    ; C: hanoi(c - '0', 'A', 'C', 'B');
+    ; C: int n = entrada[0] - '0';  hanoi(n, 'A', 'C', 'B');
     movzx   rdi, bl
     sub     rdi, '0'                        ; converte ASCII -> numero
     mov     rsi, 'A'                        ; origem
@@ -116,7 +118,7 @@ _start:                                     ; C: int main(void)
     mov     rcx, 'B'                        ; auxiliar
     call    hanoi
 
-    ; C: write(1, fim, sizeof(fim) - 1);
+    ; C: printf("Concluido!\n");
     mov     rax, 1
     mov     rdi, 1
     mov     rsi, fim
@@ -124,7 +126,7 @@ _start:                                     ; C: int main(void)
     syscall
 
 .sair:
-    ; C: _exit(0);
+    ; C: return 0;
     mov     rax, 60
     xor     rdi, rdi
     syscall
@@ -169,7 +171,7 @@ hanoi:
     mov     rcx, [rbp-24]
     call    hanoi
 
-    ; C: imprime_movimento(n, origem, destino);
+    ; C: printf("Mova disco %d da Torre %c para a Torre %c\n", n, origem, destino);
     mov     rdi, [rbp-8]
     mov     rsi, [rbp-16]
     mov     rdx, [rbp-24]
@@ -191,15 +193,16 @@ hanoi:
 ; -----------------------------------------------------------------------------
 ; imprime_movimento(disco, origem, destino)
 ;   dil = numero do disco (1-9), sil = origem, dl = destino
-; Preenche o modelo "msg" e o escreve na saida padrao.
+; Equivale ao printf("Mova disco %d da Torre %c para a Torre %c\n", ...) do C.
+; Sem printf, fazemos o trabalho dele: a mensagem "msg" ja esta pronta na
+; memoria e so trocamos os 3 bytes que mudam (%d, %c, %c), depois um write.
 ; -----------------------------------------------------------------------------
 imprime_movimento:
-    add     dil, '0'                        ; C: msg[MSG_DISCO] = disco + '0';
+    add     dil, '0'                        ; %d: numero -> caractere ASCII
     mov     [msg_disco], dil
-    mov     [msg_orig], sil             ; C: msg[MSG_ORIG] = origem;
-    mov     [msg_dest], dl              ; C: msg[MSG_DEST] = destino;
+    mov     [msg_orig], sil             ; 1o %c: torre de origem
+    mov     [msg_dest], dl              ; 2o %c: torre de destino
 
-    ; C: write(1, msg, sizeof(msg) - 1);
     mov     rax, 1
     mov     rdi, 1
     mov     rsi, msg

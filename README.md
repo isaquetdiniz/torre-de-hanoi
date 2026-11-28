@@ -5,7 +5,7 @@ com um **procedimento recursivo** em Assembly x86-64 e lê do usuário o número
 
 | Arquivo | O que é |
 |---|---|
-| `hanoi.c` | Versão de referência em C, escrita "no estilo assembly" para ser o mapa da tradução |
+| `hanoi.c` | Versão de referência em C, para entender o algoritmo antes do assembly |
 | `hanoi.asm` | **A entrega.** Tradução para NASM, com cada bloco marcado com `; C: ...` |
 
 ## Requisitos da máquina
@@ -54,19 +54,33 @@ Caso base: `n == 0`, não faz nada. Total de movimentos: `2^n - 1` (3 discos = 7
 ### 2. A versão C (`hanoi.c`)
 
 ```c
-void hanoi(long n, char origem, char destino, char auxiliar) {
+void hanoi(int n, char origem, char destino, char auxiliar) {
     if (n == 0) return;
     hanoi(n - 1, origem, auxiliar, destino);
-    imprime_movimento(n, origem, destino);
+    printf("Mova disco %d da Torre %c para a Torre %c\n", n, origem, destino);
     hanoi(n - 1, auxiliar, destino, origem);
 }
 ```
 
-Ela evita `printf`/`scanf` de propósito. Usa `read()`/`write()`, que são exatamente as syscalls
-do assembly, e uma mensagem modelo (`"Mova disco 0 da Torre A para a Torre C\n"`) em que só se
-trocam 3 bytes. Assim cada linha C vira poucas instruções.
+O `main` lê a entrada com `fgets`, valida e chama `hanoi(n, 'A', 'C', 'B')`.
 
 ### 3. Tradução C → Assembly
+
+A recursão traduz direto. A diferença está na entrada e saída. No assembly não usamos a
+biblioteca do C, então não existe `printf` nem `fgets`: falamos direto com o sistema
+operacional via `syscall`.
+
+**Como o `printf` vira assembly:** o `printf` monta o texto trocando `%d` e `%c` por valores.
+No asm fazemos isso à mão. A mensagem já está pronta na memória:
+
+```
+msg: "Mova disco 0 da Torre A para a Torre C\n"
+                 ^          ^              ^
+             msg_disco   msg_orig       msg_dest
+```
+
+e a cada movimento só trocamos esses 3 bytes (`mov [msg_disco], dil` etc.) e chamamos `write`.
+O mesmo vale para o número no título.
 
 | C | Assembly |
 |---|---|
@@ -74,10 +88,11 @@ trocam 3 bytes. Assim cada linha C vira poucas instruções.
 | `if (n == 0) return;` | `test rdi, rdi` / `jz .retorna` |
 | chamar `hanoi(...)` | colocar argumentos nos registradores + `call hanoi` |
 | variáveis locais da função | stack frame: `push rbp` / `mov rbp, rsp` / `push` dos parâmetros |
-| `msg[11] = disco + '0'` | `add dil, '0'` / `mov [msg_disco], dil` |
-| `write(1, msg, tam)` | `mov rax,1` / `mov rdi,1` / `mov rsi,msg` / `mov rdx,msg_len` / `syscall` |
-| `read(0, entrada, 16)` | `mov rax,0` / `mov rdi,0` / `mov rsi,entrada` / `mov rdx,16` / `syscall` |
-| `_exit(0)` | `mov rax,60` / `xor rdi,rdi` / `syscall` |
+| `printf("Mova disco %d ...", n, origem, destino)` | `call imprime_movimento`: troca 3 bytes de `msg` + syscall `write` |
+| `printf("texto fixo")` | `mov rax,1` / `mov rdi,1` / `mov rsi,texto` / `mov rdx,tamanho` / `syscall` |
+| `fgets(entrada, 16, stdin)` | `mov rax,0` / `mov rdi,0` / `mov rsi,entrada` / `mov rdx,16` / `syscall` |
+| `entrada[0] - '0'` | `movzx rdi, bl` / `sub rdi, '0'` |
+| `return 0` no `main` | `mov rax,60` / `xor rdi,rdi` / `syscall` (exit) |
 | `int main` | `_start` (sem libc, o `ld` começa a execução aqui) |
 
 ### 4. Syscalls do Linux usadas

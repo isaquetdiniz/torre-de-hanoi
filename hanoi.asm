@@ -20,116 +20,126 @@
 ;   exit  (rax=60) : rdi=codigo de saida
 ; =============================================================================
 
+; -----------------------------------------------------------------------------
+; .data: dados com valor inicial (leitura e escrita)
+; db = "define byte": grava os bytes do texto na memoria
+; equ $ - nome = tamanho do texto ($ e o endereco atual, calculado na montagem)
+; 10 = codigo ASCII da quebra de linha ('\n')
+; -----------------------------------------------------------------------------
 section .data
-    prompt      db  "Digite o numero de discos (1-9): "
-    prompt_len  equ $ - prompt
+    prompt      db  "Digite o numero de discos (1-9): "        ; pergunta inicial
+    prompt_len  equ $ - prompt                                 ; tamanho da pergunta
 
-    erro        db  "Entrada invalida! Digite um unico algarismo de 1 a 9.", 10
-    erro_len    equ $ - erro
+    erro        db  "Entrada invalida! Digite um unico algarismo de 1 a 9.", 10 ; msg de erro + '\n'
+    erro_len    equ $ - erro                                   ; tamanho da msg de erro
 
     ; "Algoritmo da Torre de Hanoi com N discos"
-    titulo      db  "Algoritmo da Torre de Hanoi com "
-    titulo_num  db  "0"                     ; substituido pelo valor de N
-                db  " discos", 10
-    titulo_len  equ $ - titulo
+    titulo      db  "Algoritmo da Torre de Hanoi com "         ; inicio do titulo
+    titulo_num  db  "0"                     ; byte trocado pelo N digitado
+                db  " discos", 10           ; fim do titulo + '\n'
+    titulo_len  equ $ - titulo              ; tamanho do titulo inteiro
 
     ; "Mova disco X da Torre Y para a Torre Z" - modelo preenchido a cada movimento
-    msg         db  "Mova disco "
-    msg_disco   db  "0"                     ; numero do disco
-                db  " da Torre "
-    msg_orig    db  "A"                     ; torre de origem
-                db  " para a Torre "
-    msg_dest    db  "C"                     ; torre de destino
-                db  10
-    msg_len     equ $ - msg
+    msg         db  "Mova disco "           ; parte fixa
+    msg_disco   db  "0"                     ; byte trocado pelo numero do disco
+                db  " da Torre "            ; parte fixa
+    msg_orig    db  "A"                     ; byte trocado pela torre de origem
+                db  " para a Torre "        ; parte fixa
+    msg_dest    db  "C"                     ; byte trocado pela torre de destino
+                db  10                      ; '\n'
+    msg_len     equ $ - msg                 ; tamanho da mensagem inteira
 
-    fim         db  "Concluido!", 10
-    fim_len     equ $ - fim
+    fim         db  "Concluido!", 10        ; mensagem final + '\n'
+    fim_len     equ $ - fim                 ; tamanho da mensagem final
 
+; -----------------------------------------------------------------------------
+; .bss: espaco reservado sem valor inicial (o Linux entrega zerado)
+; -----------------------------------------------------------------------------
 section .bss
-    entrada     resb 16                     ; buffer da leitura do teclado
+    entrada     resb 16                     ; reserva 16 bytes para o que o usuario digitar
 
+; -----------------------------------------------------------------------------
+; .text: instrucoes do programa (leitura e execucao)
+; -----------------------------------------------------------------------------
 section .text
-    global _start
+    global _start                           ; exporta _start para o ld (inicio do programa)
 
 ; -----------------------------------------------------------------------------
 ; _start: ponto de entrada do programa
+; Usa bl (byte baixo do rbx) para guardar o caractere digitado, porque o rbx
+; nao e usado nem alterado pelas syscalls.
 ; -----------------------------------------------------------------------------
 _start:                                     ; C: int main(void) {
-.ler:                                       ; C: while (1) {._
+.ler:                                       ; C: while (1) {
     ; C: printf("Digite o numero de discos (1-9): ");
-    ; write(1, prompt, prompt_len) - pede o numero de discos
-    mov     rax, 1
-    mov     rdi, 1
-    mov     rsi, prompt
-    mov     rdx, prompt_len
-    syscall
+    mov     rax, 1                          ; numero da syscall write
+    mov     rdi, 1                          ; descritor 1 = tela (stdout)
+    mov     rsi, prompt                     ; endereco do texto
+    mov     rdx, prompt_len                 ; quantidade de bytes
+    syscall                                 ; chama o kernel: escreve a pergunta
 
     ; C: scanf("%d", &n);  -> aqui: le os bytes crus da linha digitada
-    ; read(0, entrada, 16) - le a linha digitada; rax = bytes lidos
-    mov     rax, 0
-    mov     rdi, 0
-    mov     rsi, entrada
-    mov     rdx, 16
-    syscall
+    mov     rax, 0                          ; numero da syscall read
+    mov     rdi, 0                          ; descritor 0 = teclado (stdin)
+    mov     rsi, entrada                    ; onde guardar os bytes lidos
+    mov     rdx, 16                         ; maximo de bytes a ler
+    syscall                                 ; chama o kernel; rax = bytes lidos
 
     cmp     rax, 1                          ; C: if (r == EOF) return 0;
-    jl      .sair
+    jl      .sair                           ; leu menos de 1 byte (fim/erro) -> encerra
 
     ; C: if (r == 1 && n >= 1 && n <= 9) break;
     ; Sem scanf, validamos os bytes: um unico caractere de '1' a '9' seguido de Enter
-    ; valida: primeiro caractere deve ser '1'..'9'
-    mov     bl, [entrada]
-    cmp     bl, '1'
-    jb      .invalido
-    cmp     bl, '9'
-    ja      .invalido
+    mov     bl, [entrada]                   ; bl = 1o caractere digitado
+    cmp     bl, '1'                         ; compara com '1'
+    jb      .invalido                       ; menor que '1' -> invalido
+    cmp     bl, '9'                         ; compara com '9'
+    ja      .invalido                       ; maior que '9' -> invalido
 
-    ; e deve ser o unico algarismo: ou leu 1 byte, ou o 2o byte e '\n'
-    cmp     rax, 1
-    je      .valido
-    cmp     byte [entrada + 1], 10
-    je      .valido
+    cmp     rax, 1                          ; leu so 1 byte (sem Enter)?
+    je      .valido                         ; sim -> e um unico algarismo, valido
+    cmp     byte [entrada + 1], 10          ; o 2o byte e o Enter ('\n')?
+    je      .valido                         ; sim -> unico algarismo, valido
+                                            ; senao cai em .invalido (ex.: "12")
 
 .invalido:
     ; C: printf("Entrada invalida! ...\n");  e volta ao inicio do while
-    mov     rax, 1
-    mov     rdi, 1
-    mov     rsi, erro
-    mov     rdx, erro_len
-    syscall
-    jmp     .ler
+    mov     rax, 1                          ; numero da syscall write
+    mov     rdi, 1                          ; descritor 1 = tela
+    mov     rsi, erro                       ; endereco da mensagem de erro
+    mov     rdx, erro_len                   ; tamanho da mensagem
+    syscall                                 ; escreve o erro
+    jmp     .ler                            ; pergunta de novo
 
 .valido:
     ; C: printf("Algoritmo da Torre de Hanoi com %d discos\n", n);
-    ; (o %d e feito trocando o byte titulo_num pelo caractere digitado)
-    mov     [titulo_num], bl
-    mov     rax, 1
-    mov     rdi, 1
-    mov     rsi, titulo
-    mov     rdx, titulo_len
-    syscall
+    mov     [titulo_num], bl                ; poe o caractere digitado no titulo (faz o %d)
+    mov     rax, 1                          ; numero da syscall write
+    mov     rdi, 1                          ; descritor 1 = tela
+    mov     rsi, titulo                     ; endereco do titulo
+    mov     rdx, titulo_len                 ; tamanho do titulo
+    syscall                                 ; escreve o titulo (rbx nao e alterado)
 
-    ; C: hanoi(n, 'A', 'C', 'B');  (antes converte o caractere: n = '3' - '0' = 3)
-    movzx   rdi, bl
-    sub     rdi, '0'                        ; converte ASCII -> numero
-    mov     rsi, 'A'                        ; origem
-    mov     rdx, 'C'                        ; destino
-    mov     rcx, 'B'                        ; auxiliar
-    call    hanoi
+    ; C: hanoi(n, 'A', 'C', 'B');
+    movzx   rdi, bl                         ; rdi = caractere, com os bits de cima zerados
+    sub     rdi, '0'                        ; caractere -> numero ('3' - '0' = 51 - 48 = 3)
+    mov     rsi, 'A'                        ; 2o parametro: origem = 'A'
+    mov     rdx, 'C'                        ; 3o parametro: destino = 'C'
+    mov     rcx, 'B'                        ; 4o parametro: auxiliar = 'B'
+    call    hanoi                           ; empilha o retorno e salta para hanoi
 
     ; C: printf("Concluido!\n");
-    mov     rax, 1
-    mov     rdi, 1
-    mov     rsi, fim
-    mov     rdx, fim_len
-    syscall
+    mov     rax, 1                          ; numero da syscall write
+    mov     rdi, 1                          ; descritor 1 = tela
+    mov     rsi, fim                        ; endereco de "Concluido!"
+    mov     rdx, fim_len                    ; tamanho da mensagem
+    syscall                                 ; escreve a mensagem final
 
 .sair:
     ; C: return 0;
-    mov     rax, 60
-    xor     rdi, rdi
-    syscall
+    mov     rax, 60                         ; numero da syscall exit
+    xor     rdi, rdi                        ; rdi = 0 (codigo de saida: sucesso)
+    syscall                                 ; encerra o programa (nao retorna)
 
 ; -----------------------------------------------------------------------------
 ; hanoi(n, origem, destino, auxiliar) - procedimento recursivo
@@ -155,57 +165,59 @@ _start:                                     ; C: int main(void) {
 ;   [rbp-32] auxiliar
 ; -----------------------------------------------------------------------------
 hanoi:
-    test    rdi, rdi                        ; C: if (n == 0) return;
-    jz      .retorna
+    test    rdi, rdi                        ; C: if (n == 0) return;  (liga a flag ZF se n == 0)
+    jz      .retorna                        ; n == 0 -> caso base, so retorna
 
-    push    rbp                             ; prologo: cria o quadro
-    mov     rbp, rsp
-    push    rdi                             ; [rbp-8]  n
-    push    rsi                             ; [rbp-16] origem
-    push    rdx                             ; [rbp-24] destino
-    push    rcx                             ; [rbp-32] auxiliar
+    push    rbp                             ; prologo: salva o rbp de quem chamou
+    mov     rbp, rsp                        ; rbp = ancora fixa deste quadro
+    push    rdi                             ; [rbp-8]  guarda n
+    push    rsi                             ; [rbp-16] guarda origem
+    push    rdx                             ; [rbp-24] guarda destino
+    push    rcx                             ; [rbp-32] guarda auxiliar
 
     ; C: hanoi(n - 1, origem, auxiliar, destino);
-    dec     rdi
-    mov     rdx, [rbp-32]
-    mov     rcx, [rbp-24]
-    call    hanoi
+    dec     rdi                             ; 1o parametro: n - 1
+                                            ; 2o parametro: origem (rsi nao mudou)
+    mov     rdx, [rbp-32]                   ; 3o parametro: destino = auxiliar
+    mov     rcx, [rbp-24]                   ; 4o parametro: auxiliar = destino
+    call    hanoi                           ; chamada recursiva
 
     ; C: printf("Mova disco %d da Torre %c para a Torre %c\n", n, origem, destino);
-    mov     rdi, [rbp-8]
-    mov     rsi, [rbp-16]
-    mov     rdx, [rbp-24]
-    call    imprime_movimento
+    mov     rdi, [rbp-8]                    ; rele n da pilha
+    mov     rsi, [rbp-16]                   ; rele origem da pilha
+    mov     rdx, [rbp-24]                   ; rele destino da pilha
+    call    imprime_movimento               ; imprime o movimento do disco n
 
     ; C: hanoi(n - 1, auxiliar, destino, origem);
-    mov     rdi, [rbp-8]
-    dec     rdi
-    mov     rsi, [rbp-32]
-    mov     rdx, [rbp-24]
-    mov     rcx, [rbp-16]
-    call    hanoi
+    mov     rdi, [rbp-8]                    ; rele n
+    dec     rdi                             ; 1o parametro: n - 1
+    mov     rsi, [rbp-32]                   ; 2o parametro: origem = auxiliar
+    mov     rdx, [rbp-24]                   ; 3o parametro: destino = destino
+    mov     rcx, [rbp-16]                   ; 4o parametro: auxiliar = origem
+    call    hanoi                           ; chamada recursiva
 
-    mov     rsp, rbp                        ; epilogo: desfaz o quadro
-    pop     rbp
+    mov     rsp, rbp                        ; epilogo: descarta os 4 parametros salvos
+    pop     rbp                             ; restaura o rbp de quem chamou
 .retorna:
-    ret
+    ret                                     ; desempilha o endereco de retorno e volta
 
 ; -----------------------------------------------------------------------------
 ; imprime_movimento(disco, origem, destino)
 ;   dil = numero do disco (1-9), sil = origem, dl = destino
+;   (dil, sil e dl sao o byte baixo de rdi, rsi e rdx)
 ; Equivale ao printf("Mova disco %d da Torre %c para a Torre %c\n", ...) do C.
 ; Sem printf, fazemos o trabalho dele: a mensagem "msg" ja esta pronta na
 ; memoria e so trocamos os 3 bytes que mudam (%d, %c, %c), depois um write.
 ; -----------------------------------------------------------------------------
 imprime_movimento:
-    add     dil, '0'                        ; %d: numero -> caractere ASCII
-    mov     [msg_disco], dil
-    mov     [msg_orig], sil             ; 1o %c: torre de origem
-    mov     [msg_dest], dl              ; 2o %c: torre de destino
+    add     dil, '0'                        ; numero -> caractere ASCII (3 -> '3')
+    mov     [msg_disco], dil                ; faz o %d: grava o disco na mensagem
+    mov     [msg_orig], sil                 ; faz o 1o %c: grava a origem
+    mov     [msg_dest], dl                  ; faz o 2o %c: grava o destino
 
-    mov     rax, 1
-    mov     rdi, 1
-    mov     rsi, msg
-    mov     rdx, msg_len
-    syscall
-    ret
+    mov     rax, 1                          ; numero da syscall write
+    mov     rdi, 1                          ; descritor 1 = tela
+    mov     rsi, msg                        ; endereco da mensagem
+    mov     rdx, msg_len                    ; tamanho da mensagem
+    syscall                                 ; escreve "Mova disco ..." (destroi rcx e r11)
+    ret                                     ; volta para o hanoi

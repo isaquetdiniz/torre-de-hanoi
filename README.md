@@ -5,7 +5,7 @@ com um **procedimento recursivo** em Assembly x86-64 e lê do usuário o número
 
 | Arquivo | O que é |
 |---|---|
-| `hanoi.c` | Versão de referência em C, para entender o algoritmo antes do assembly |
+| `hanoi.c` | Solução em C (alto nível), para entender o algoritmo antes do assembly |
 | `hanoi.asm` | **A entrega.** Tradução para NASM, com cada bloco marcado com `; C: ...` |
 
 ## Requisitos da máquina
@@ -62,13 +62,13 @@ void hanoi(int n, char origem, char destino, char auxiliar) {
 }
 ```
 
-O `main` lê a entrada com `read` (a mesma syscall do assembly), valida e chama `hanoi(n, 'A', 'C', 'B')`.
+O `main` lê o número com `scanf`, valida (1 a 9) e chama `hanoi(n, 'A', 'C', 'B')`.
 
 ### 3. Tradução C → Assembly
 
-A recursão e a leitura (`read`) traduzem direto. A diferença está na saída: no assembly não
-usamos a biblioteca do C, então não existe `printf`. Falamos direto com o sistema
-operacional via `syscall write`.
+A recursão traduz direto. A diferença está na entrada e saída: no assembly não usamos a
+biblioteca do C, então não existe `printf` nem `scanf`. Falamos direto com o sistema
+operacional via `syscall` (`write` para escrever, `read` para ler).
 
 **Como o `printf` vira assembly:** o `printf` monta o texto trocando `%d` e `%c` por valores.
 No asm fazemos isso à mão. A mensagem já está pronta na memória:
@@ -90,8 +90,8 @@ O mesmo vale para o número no título.
 | variáveis locais da função | stack frame: `push rbp` / `mov rbp, rsp` / `push` dos parâmetros |
 | `printf("Mova disco %d ...", n, origem, destino)` | `call imprime_movimento`: troca 3 bytes de `msg` + syscall `write` |
 | `printf("texto fixo")` | `mov rax,1` / `mov rdi,1` / `mov rsi,texto` / `mov rdx,tamanho` / `syscall` |
-| `read(0, entrada, 16)` | `mov rax,0` / `mov rdi,0` / `mov rsi,entrada` / `mov rdx,16` / `syscall` |
-| `entrada[0] - '0'` | `movzx rdi, bl` / `sub rdi, '0'` |
+| `scanf("%d", &n)` | `mov rax,0` / `mov rdi,0` / `mov rsi,entrada` / `mov rdx,16` / `syscall` (read: lê os bytes crus) + validação manual |
+| conversão texto → número (o `scanf` faz sozinho) | `movzx rdi, bl` / `sub rdi, '0'` |
 | `return 0` no `main` | `mov rax,60` / `xor rdi,rdi` / `syscall` (exit) |
 | `int main` | `_start` (sem libc, o `ld` começa a execução aqui) |
 

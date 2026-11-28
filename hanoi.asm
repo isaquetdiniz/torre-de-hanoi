@@ -56,7 +56,7 @@ section .text
 ; _start: ponto de entrada do programa
 ; -----------------------------------------------------------------------------
 _start:                                     ; C: int main(void) {
-.ler:                                       ; C: while (1) {
+.ler:                                       ; C: while (1) {._
     ; C: printf("Digite o numero de discos (1-9): ");
     ; write(1, prompt, prompt_len) - pede o numero de discos
     mov     rax, 1

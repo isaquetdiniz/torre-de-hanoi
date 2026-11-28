@@ -2,8 +2,8 @@
 ; Torre de Hanoi - NASM x86-64 (Linux)
 ;
 ; Traducao do hanoi.c. Cada bloco traz um comentario "; C: ..." com a linha
-; equivalente em C. Como nao usamos a biblioteca do C, cada printf/fgets vira
-; uma syscall write/read feita diretamente.
+; equivalente em C. Como nao usamos a biblioteca do C, cada printf vira
+; uma syscall write feita diretamente.
 ;
 ; Le o numero de discos N (1 a 9) digitado pelo usuario e imprime todos os
 ; movimentos para levar os discos da Torre A para a Torre C, usando a Torre B
@@ -65,7 +65,7 @@ _start:                                     ; C: int main(void) {
     mov     rdx, prompt_len
     syscall
 
-    ; C: fgets(entrada, sizeof(entrada), stdin)
+    ; C: int lidos = read(0, entrada, sizeof(entrada));
     ; read(0, entrada, 16) - le a linha digitada; rax = bytes lidos
     mov     rax, 0
     mov     rdi, 0
@@ -73,11 +73,11 @@ _start:                                     ; C: int main(void) {
     mov     rdx, 16
     syscall
 
-    cmp     rax, 1                          ; C: if (fgets(...) == NULL) return 0;
+    cmp     rax, 1                          ; C: if (lidos < 1) return 0;
     jl      .sair
 
     ; C: if (entrada[0] >= '1' && entrada[0] <= '9' &&
-    ;        (entrada[1] == '\n' || entrada[1] == '\0')) break;
+    ;        (lidos == 1 || entrada[1] == '\n')) break;
     ; valida: primeiro caractere deve ser '1'..'9'
     mov     bl, [entrada]
     cmp     bl, '1'

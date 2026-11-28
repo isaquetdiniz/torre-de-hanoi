@@ -62,13 +62,13 @@ void hanoi(int n, char origem, char destino, char auxiliar) {
 }
 ```
 
-O `main` lê a entrada com `fgets`, valida e chama `hanoi(n, 'A', 'C', 'B')`.
+O `main` lê a entrada com `read` (a mesma syscall do assembly), valida e chama `hanoi(n, 'A', 'C', 'B')`.
 
 ### 3. Tradução C → Assembly
 
-A recursão traduz direto. A diferença está na entrada e saída. No assembly não usamos a
-biblioteca do C, então não existe `printf` nem `fgets`: falamos direto com o sistema
-operacional via `syscall`.
+A recursão e a leitura (`read`) traduzem direto. A diferença está na saída: no assembly não
+usamos a biblioteca do C, então não existe `printf`. Falamos direto com o sistema
+operacional via `syscall write`.
 
 **Como o `printf` vira assembly:** o `printf` monta o texto trocando `%d` e `%c` por valores.
 No asm fazemos isso à mão. A mensagem já está pronta na memória:
@@ -90,7 +90,7 @@ O mesmo vale para o número no título.
 | variáveis locais da função | stack frame: `push rbp` / `mov rbp, rsp` / `push` dos parâmetros |
 | `printf("Mova disco %d ...", n, origem, destino)` | `call imprime_movimento`: troca 3 bytes de `msg` + syscall `write` |
 | `printf("texto fixo")` | `mov rax,1` / `mov rdi,1` / `mov rsi,texto` / `mov rdx,tamanho` / `syscall` |
-| `fgets(entrada, 16, stdin)` | `mov rax,0` / `mov rdi,0` / `mov rsi,entrada` / `mov rdx,16` / `syscall` |
+| `read(0, entrada, 16)` | `mov rax,0` / `mov rdi,0` / `mov rsi,entrada` / `mov rdx,16` / `syscall` |
 | `entrada[0] - '0'` | `movzx rdi, bl` / `sub rdi, '0'` |
 | `return 0` no `main` | `mov rax,60` / `xor rdi,rdi` / `syscall` (exit) |
 | `int main` | `_start` (sem libc, o `ld` começa a execução aqui) |
